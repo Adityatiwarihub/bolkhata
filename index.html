@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BolKhata — Voice Business OS for Bharat</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f4f6f9; margin: 0; padding: 20px; color: #1e293b; }
+    .container { max-width: 850px; margin: auto; background: #fff; padding: 24px; border-radius: 14px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
+    h1 { margin: 0 0 6px; color: #0f172a; }
+    .subtitle { color: #64748b; margin-bottom: 20px; }
+    .voice-box { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+    input[type="text"] { flex: 1; padding: 14px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; min-width: 240px; }
+    button { padding: 14px 20px; font-size: 15px; font-weight: 600; border: none; border-radius: 10px; cursor: pointer; }
+    .mic-btn { background: #ef4444; color: white; }
+    .mic-btn.recording { background: #991b1b; animation: pulse 1s infinite; }
+    .add-btn { background: #2563eb; color: white; }
+    .stats { display: flex; gap: 15px; margin-bottom: 20px; }
+    .card { flex: 1; background: #f8fafc; padding: 14px; border-radius: 10px; border: 1px solid #e2e8f0; }
+    .card h3 { margin: 0; font-size: 13px; color: #64748b; }
+    .card p { margin: 6px 0 0; font-size: 22px; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { padding: 12px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f8fafc; font-size: 13px; color: #475569; }
+    .badge-udhaar { background: #fef2f2; color: #dc2626; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+    .badge-paid { background: #f0fdf4; color: #16a34a; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+    .wa-btn { background: #22c55e; color: white; padding: 6px 12px; font-size: 12px; border-radius: 6px; text-decoration: none; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎙️ BolKhata</h1>
+    <p class="subtitle">Speak your daily sales & udhaar in Hinglish/Hindi — Zero typing required.</p>
+
+    <div class="voice-box">
+      <button id="micBtn" class="mic-btn" onclick="startVoice()">🎤 Speak</button>
+      <input id="voiceInput" type="text" placeholder='Try: "Ramesh ji ko 10 bag cement bheja 4500 udhaar hai"' />
+      <button class="add-btn" onclick="submitEntry()">Add to Khata</button>
+    </div>
+
+    <div class="stats">
+      <div class="card"><h3>Total Udhaar (Pending)</h3><p id="totalUdhaar" style="color:#dc2626;">₹0</p></div>
+      <div class="card"><h3>Total Paid (Received)</h3><p id="totalPaid" style="color:#16a34a;">₹0</p></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Customer</th>
+          <th>Item / Note</th>
+          <th>Amount</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="ledgerBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    async function loadLedger() {
+      const res = await fetch('/api/ledger');
+      const data = await res.json();
+      const tbody = document.getElementById('ledgerBody');
+      tbody.innerHTML = '';
+      let udhaar = 0, paid = 0;
+
+      data.forEach(row => {
+        if (row.type === 'Udhaar') udhaar += row.amount;
+        else paid += row.amount;
+
+        const msg = encodeURIComponent(`Namaste ${row.customer}, BolKhata reminder: ₹${row.amount} (${row.item}) is marked as ${row.type}. Thank you!`);
+        tbody.innerHTML += `
+          <tr>
+            <td><strong>${row.customer}</strong></td>
+            <td>${row.item}</td>
+            <td>₹${row.amount.toLocaleString('en-IN')}</td>
+            <td><span class="${row.type === 'Udhaar' ? 'badge-udhaar' : 'badge-paid'}">${row.type}</span></td>
+            <td><a class="wa-btn" href="https://wa.me{msg}" target="_blank">WhatsApp</a></td>
+          </tr>
+        `;
+      });
+      document.getElementById('totalUdhaar').innerText = '₹' + udhaar.toLocaleString('en-IN');
+      document.getElementById('totalPaid').innerText = '₹' + paid.toLocaleString('en-IN');
+    }
+
+    async function submitEntry() {
+      const input = document.getElementById('voiceInput');
+      if (!input.value.trim()) return;
+      await fetch('/api/parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: input.value })
+      });
+      input.value = '';
+      loadLedger();
+    }
+
+    function startVoice() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert("Browser mic not supported here — use Wispr Flow or type directly!");
+        return;
+      }
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-IN';
+      const btn = document.getElementById('micBtn');
+      btn.classList.add('recording');
+      btn.innerText = 'Listening...';
+
+      recognition.onresult = (e) => {
+        document.getElementById('voiceInput').value = e.results.transcript;
+        submitEntry();
+      };
+      recognition.onend = () => {
+        btn.classList.remove('recording');
+        btn.innerText = '🎤 Speak';
+      };
+      recognition.start();
+    }
+
+    loadLedger();
+  </script>
+</body>
+</html>
