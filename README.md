@@ -16,3 +16,4 @@ Open `http://localhost:8000` in your browser.
 
 ## Environment Variables (Optional)
 - `GEMINI_API_KEY`: Optional Google Gemini API key for LLM-based entity extraction. If omitted, the app seamlessly uses its built-in deterministic Hinglish parser so evaluators can test immediately without API keys.
+...
